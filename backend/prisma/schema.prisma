@@ -1,0 +1,49 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model PlatformUser {
+  id            String        @id
+  email         String        @unique
+  business_name String
+  slug          String        @unique
+  password_hash String
+  is_verified   Boolean       @default(false)
+  is_active     Boolean       @default(true)
+  created_at    DateTime      @default(now())
+  updated_at    DateTime
+  Subscription  Subscription?
+  TenantUser    TenantUser[]
+}
+
+model Subscription {
+  id               String       @id
+  platform_user_id String       @unique
+  plan_name        String
+  status           String
+  start_date       DateTime     @default(now())
+  end_date         DateTime
+  created_at       DateTime     @default(now())
+  updated_at       DateTime
+  PlatformUser     PlatformUser @relation(fields: [platform_user_id], references: [id])
+}
+
+model TenantUser {
+  id             String       @id
+  tenant_id      String
+  email          String
+  password_hash  String
+  role           String
+  email_verified Boolean      @default(false)
+  is_active      Boolean      @default(true)
+  created_at     DateTime     @default(now())
+  updated_at     DateTime
+  PlatformUser   PlatformUser @relation(fields: [tenant_id], references: [id])
+
+  @@unique([tenant_id, email])
+}
