@@ -1,6 +1,7 @@
 generator client {
-  provider = "prisma-client"
-  output   = "../generated/prisma"
+  provider     = "prisma-client"
+  output       = "../generated/prisma"
+  moduleFormat = "cjs"
 }
 
 datasource db {
@@ -8,7 +9,7 @@ datasource db {
 }
 
 model PlatformUser {
-  id            String        @id
+  id            String        @id @default(uuid()) @db.Uuid
   email         String        @unique
   business_name String
   slug          String        @unique
@@ -22,8 +23,8 @@ model PlatformUser {
 }
 
 model Subscription {
-  id               String       @id
-  platform_user_id String       @unique
+  id              String       @id @default(uuid()) @db.Uuid
+  platform_user_id String       @unique @db.Uuid
   plan_name        String
   status           String
   start_date       DateTime     @default(now())
@@ -34,8 +35,8 @@ model Subscription {
 }
 
 model TenantUser {
-  id             String       @id
-  tenant_id      String
+  id             String       @id @default(uuid()) @db.Uuid
+  tenant_id      String       @db.Uuid
   email          String
   password_hash  String
   role           String
