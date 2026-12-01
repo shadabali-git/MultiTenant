@@ -8,30 +8,69 @@ datasource db {
   provider = "postgresql"
 }
 
+enum VerticalType {
+  SCHOOL
+  GYM
+  ECOMMERCE
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  EXPIRED
+}
+
 model PlatformUser {
-  id            String        @id @default(uuid()) @db.Uuid
-  email         String        @unique
+  id            String               @id @default(uuid()) @db.Uuid
+  email         String               @unique
   business_name String
-  slug          String        @unique
+  slug          String               @unique
+  business_type VerticalType
   password_hash String
-  is_verified   Boolean       @default(false)
-  is_active     Boolean       @default(true)
-  created_at    DateTime      @default(now())
-  updated_at    DateTime
+  is_verified   Boolean              @default(false)
+  is_active     Boolean              @default(true)
+  created_at    DateTime             @default(now())
+  updated_at    DateTime             @updatedAt
   Subscription  Subscription?
   TenantUser    TenantUser[]
+  // Vertical-specific relations can be linked here
+  schoolData    SchoolTenantData?
+  gymData       GymTenantData?
+  ecommerceData EcommerceTenantData?
+  tenantDomain  TenantDomain?
+  schoolProfile SchoolProfile?
+  gymProfile    GymProfile?
+  storeProfile  StoreProfile?
+
+  @@index([slug])
 }
 
 model Subscription {
-  id              String       @id @default(uuid()) @db.Uuid
-  platform_user_id String       @unique @db.Uuid
-  plan_name        String
-  status           String
-  start_date       DateTime     @default(now())
+  id               String             @id @default(uuid()) @db.Uuid
+  platform_user_id String             @unique @db.Uuid
+  plan_name        String // e.g. "SCHOOL_BASIC", "SCHOOL_ERP_PRO", "GYM_STANDARD", "ECOMMERCE_PRO"
+  status           SubscriptionStatus @default(TRIALING)
+  price_paid       Decimal            @db.Decimal(10, 2)
+  billing_cycle    String // "MONTHLY" or "YEARLY"
+  features         Json // Feature flags: {"can_issue_admit_cards": true, "has_erp": true,"has_static_site": false}
+  start_date       DateTime           @default(now())
   end_date         DateTime
-  created_at       DateTime     @default(now())
-  updated_at       DateTime
-  PlatformUser     PlatformUser @relation(fields: [platform_user_id], references: [id])
+  created_at       DateTime           @default(now())
+  updated_at       DateTime           @updatedAt
+
+  platformUser PlatformUser @relation(fields: [platform_user_id], references: [id], onDelete: Cascade)
+}
+
+model TenantDomain {
+  id               String   @id @default(uuid()) @db.Uuid
+  platform_user_id String   @unique @db.Uuid
+  domain           String   @unique // e.g. "school.mybrand.com"
+  is_verified      Boolean  @default(false)
+  created_at       DateTime @default(now())
+
+  platformUser PlatformUser @relation(fields: [platform_user_id], references: [id], onDelete: Cascade)
 }
 
 model TenantUser {
@@ -39,12 +78,132 @@ model TenantUser {
   tenant_id      String       @db.Uuid
   email          String
   password_hash  String
+  full_name      String
   role           String
   email_verified Boolean      @default(false)
   is_active      Boolean      @default(true)
   created_at     DateTime     @default(now())
-  updated_at     DateTime
-  PlatformUser   PlatformUser @relation(fields: [tenant_id], references: [id])
+  updated_at     DateTime     @updatedAt
+  tenant         PlatformUser @relation(fields: [tenant_id], references: [id])
+
+  studentAdmitCards AdmitCard[]
+  gymAttendance     GymAttendance[]
+  orders            Order[]
 
   @@unique([tenant_id, email])
+  @@index([tenant_id])
+  }
+
+model SchoolTenantData {
+  id             String       @id @default(uuid()) @db.Uuid
+  tenant_id      String       @unique @db.Uuid
+  affiliations   String?
+  principal_name String?
+  tenant         PlatformUser @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+}
+
+model GymTenantData {
+  id             String       @id @default(uuid()) @db.Uuid
+  tenant_id      String       @unique @db.Uuid
+  equipment_list String?
+  tenant         PlatformUser @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+}
+
+model EcommerceTenantData {
+  id        String       @id @default(uuid()) @db.Uuid
+  tenant_id String       @unique @db.Uuid
+  currency  String       @default("USD")
+  tenant    PlatformUser @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+}
+
+// --- SCHOOL VERTICAL ---
+model SchoolProfile {
+  id             String       @id @default(uuid()) @db.Uuid
+  tenant_id      String       @unique @db.Uuid
+  board          String? // CBSE, ICSE, State Board
+  address        String?
+  principal_name String?
+  tenant         PlatformUser @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+
+  admitCards AdmitCard[]
+  erpRecords SchoolErpRecord[]
+}
+
+model AdmitCard {
+  id                String   @id @default(uuid()) @db.Uuid
+  school_profile_id String   @db.Uuid
+  tenant_user_id    String   @db.Uuid // Student
+  exam_name         String // e.g. "Final Term 2026"
+  roll_number       String
+  exam_schedule     Json // Subject dates and times
+  is_released       Boolean  @default(false)
+  created_at        DateTime @default(now())
+
+  schoolProfile SchoolProfile @relation(fields: [school_profile_id], references: [id], onDelete: Cascade)
+  student       TenantUser    @relation(fields: [tenant_user_id], references: [id], onDelete: Cascade)
+}
+
+model SchoolErpRecord {
+  id                String        @id @default(uuid()) @db.Uuid
+  school_profile_id String        @db.Uuid
+  record_type       String // "FEE_STRUCTURE", "ATTENDANCE_SUMMARY", "REPORT_CARD"
+  data              Json
+  schoolProfile     SchoolProfile @relation(fields: [school_profile_id], references: [id], onDelete: Cascade)
+}
+
+// --- GYM VERTICAL ---
+model GymProfile {
+  id             String       @id @default(uuid()) @db.Uuid
+  tenant_id      String       @unique @db.Uuid
+  trainer_count  Int          @default(1)
+  equipment_list Json?
+  tenant         PlatformUser @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+
+  attendances GymAttendance[]
+}
+
+model GymAttendance {
+  id             String   @id @default(uuid()) @db.Uuid
+  gym_profile_id String   @db.Uuid
+  tenant_user_id String   @db.Uuid // Gym Member
+  check_in_time  DateTime @default(now())
+
+  gymProfile GymProfile @relation(fields: [gym_profile_id], references: [id], onDelete: Cascade)
+  member     TenantUser @relation(fields: [tenant_user_id], references: [id], onDelete: Cascade)
+}
+
+// --- ECOMMERCE VERTICAL ---
+model StoreProfile {
+  id              String       @id @default(uuid()) @db.Uuid
+  tenant_id       String       @unique @db.Uuid
+  currency        String       @default("USD")
+  payment_gateway Json? // Stripe / PayPal config keys
+  tenant          PlatformUser @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+
+  products Product[]
+  orders   Order[]
+}
+
+model Product {
+  id               String  @id @default(uuid()) @db.Uuid
+  store_profile_id String  @db.Uuid
+  title            String
+  description      String?
+  price            Decimal @db.Decimal(10, 2)
+  stock            Int     @default(0)
+  is_active        Boolean @default(true)
+
+  storeProfile StoreProfile @relation(fields: [store_profile_id], references: [id], onDelete: Cascade)
+}
+
+model Order {
+  id               String   @id @default(uuid()) @db.Uuid
+  store_profile_id String   @db.Uuid
+  tenant_user_id   String   @db.Uuid // Buyer
+  total_amount     Decimal  @db.Decimal(10, 2)
+  status           String   @default("PENDING") // PENDING, PAID, SHIPPED
+  created_at       DateTime @default(now())
+
+  storeProfile StoreProfile @relation(fields: [store_profile_id], references: [id], onDelete: Cascade)
+  buyer        TenantUser   @relation(fields: [tenant_user_id], references: [id], onDelete: Cascade)
 }

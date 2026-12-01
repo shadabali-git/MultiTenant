@@ -12,6 +12,7 @@ interface TenantState {
     // Actions
     setTenant: (name: string, slug: string) => void;
     registerTenant: (data: RegisterInput) => Promise<string | undefined>;
+    setTheme: (theme: { primary: string; secondary: string }) => void;
     loginTenant: (data: LoginInput) => Promise<boolean>;
     setLoading: (loading: boolean) => void;
     setError: (error: string | null) => void;
@@ -69,6 +70,7 @@ export const createTenantStore = (initProps?: Partial<TenantState>) => {
         },
         setTenant: (name: string) => set({ tenantName: name }),
         theme: { primary: '#000000', secondary: '#FFFFFF' },
+        setTheme: (theme: { primary: string; secondary: string }) => set({ theme }),
         setLoading: (loading: boolean) => set({ isLoading: loading }),
         setError: (error: string | null) => set({ error }),
     }));

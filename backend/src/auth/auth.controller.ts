@@ -1,18 +1,44 @@
 import { Body, Controller, Post } from '@nestjs/common';
 import { AuthService } from './auth.service';
-import { RegisterDto } from './dto/register.dto';
+import { RegisterPlatformDto } from './dto/register-platform.dto';
+import { LoginDto } from './dto/login.dto';
+import { RegisterTenantUserDto } from './dto/register-tenant-user.dto';
+import { LoginTenantUserDto } from './dto/login-tenant-user.dto';
+
 @Controller('auth')
 export class AuthController {
+    constructor(private readonly authService: AuthService) {}
 
-    constructor(private readonly authService: AuthService) { }
+    // ==========================================
+    // PLATFORM BUSINESS OWNER ENDPOINTS
+    // ==========================================
 
-    @Post('register')
-    async createUser(@Body() body : RegisterDto) {
-        return this.authService.register(body);
+    @Post('platform/register')
+    async registerPlatform(@Body() dto: RegisterPlatformDto) {
+        return this.authService.registerPlatform(dto);
     }
-    @Post('verify-email')
-    async verifyEmail(@Body('otp') otp: string) {
-        // Implement email verification logic here
-        return { message: `Email verified successfully` };
+
+    @Post('platform/verify-email')
+    async verifyEmail(@Body() body: { userId: string; otp: string }) {
+        return this.authService.verifyEmail(body);
+    }
+
+    @Post('platform/login')
+    async loginPlatform(@Body() dto: LoginDto) {
+        return this.authService.loginPlatform(dto);
+    }
+
+    // ==========================================
+    // TENANT END-USER (STUDENT, MEMBER, BUYER) ENDPOINTS
+    // ==========================================
+
+    @Post('tenant/register')
+    async registerTenantUser(@Body() dto: RegisterTenantUserDto) {
+        return this.authService.registerTenantUser(dto);
+    }
+
+    @Post('tenant/login')
+    async loginTenantUser(@Body() dto: LoginTenantUserDto) {
+        return this.authService.loginTenantUser(dto);
     }
 }

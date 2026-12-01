@@ -13,6 +13,4 @@ export class RegisterDto {
 
     @MinLength(6)
     password: string;
-
-    updated_at: Date;
 }
