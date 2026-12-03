@@ -128,10 +128,22 @@ export class AuthService {
         };
 
         const accessToken = this.jwtService.sign(payload);
+        const refreshToken = require('crypto').randomBytes(40).toString('hex');
+        const expiresAt = new Date();
+        expiresAt.setDate(expiresAt.getDate() + 7);
+
+        await this.prisma.platformSession.create({
+            data: {
+                platform_user_id: user.id,
+                refresh_token: refreshToken,
+                expires_at: expiresAt,
+            },
+        });
 
         return {
             message: "Login successful",
             access_token: accessToken,
+            refresh_token: refreshToken,
             user: {
                 id: user.id,
                 email: user.email,

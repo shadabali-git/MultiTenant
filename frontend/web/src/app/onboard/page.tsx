@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { useTenantStore } from "@/stores/store-provider";
+import { TenantStoreProvider, useTenantStore } from "@/stores/store-provider";
 import { useRouter } from "next/navigation";
 
-export default function DashboardPage() {
+function DashboardContent() {
     const router = useRouter();
 
     // 1. Get state and actions from Zustand
@@ -30,7 +30,6 @@ export default function DashboardPage() {
     ];
 
     const handleSaveConfig = async () => {
-        // Here you would call your backend updateTenantConfig(tenantId, { theme, features, limits })
         console.log("Saving Config:", { theme, selectedFeatures, limits });
         alert("Configuration Saved!");
     };
@@ -53,7 +52,6 @@ export default function DashboardPage() {
                 </header>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-
                     {/* Section 1: Appearance */}
                     <section className="bg-white dark:bg-zinc-900 p-6 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-sm space-y-4">
                         <h3 className="text-lg font-semibold flex items-center gap-2">🎨 Theme & Branding</h3>
@@ -100,7 +98,7 @@ export default function DashboardPage() {
                         </div>
                     </section>
 
-                    {/* Section 3: Features Selection (Spans 2 columns) */}
+                    {/* Section 3: Features Selection */}
                     <section className="md:col-span-2 bg-white dark:bg-zinc-900 p-6 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-sm">
                         <h3 className="text-lg font-semibold mb-4">🧩 Enable Features</h3>
                         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
@@ -126,5 +124,13 @@ export default function DashboardPage() {
                 </div>
             </div>
         </div>
+    );
+}
+
+export default function DashboardPage() {
+    return (
+        <TenantStoreProvider>
+            <DashboardContent />
+        </TenantStoreProvider>
     );
 }

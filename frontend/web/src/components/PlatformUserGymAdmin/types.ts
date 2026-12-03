@@ -66,4 +66,12 @@ export interface Ticket {
     id: string; subject: string; category: TicketCategory; priority: TicketPriority;
     status: TicketStatus; messages: TicketMessage[];
 }
-export type AdminTab = "plans" | "design" | "chat";
+export type AdminTab = "members" | "plans" | "design" | "chat" | "profile";
+
+/** TenantUser row as the admin sees it. password_hash is never sent to the client. */
+export interface TenantUserRecord {
+    id: string; tenant_id: string; email: string; full_name: string; role: string;
+    email_verified: boolean; is_active: boolean; created_at: string;
+}
+/** TenantUser plus values derived from GymAttendance. */
+export interface GymMember extends TenantUserRecord { visits_30d: number; last_check_in: string | null }

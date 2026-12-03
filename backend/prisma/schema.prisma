@@ -35,6 +35,11 @@ model PlatformUser {
   updated_at    DateTime             @updatedAt
   Subscription  Subscription?
   TenantUser    TenantUser[]
+  sessions      PlatformSession[]
+  roles         TenantRole[]
+  permissions   TenantPermission[]
+  formConfig    TenantFormConfig?
+  website       TenantWebsite?
   // Vertical-specific relations can be linked here
   schoolData    SchoolTenantData?
   gymData       GymTenantData?
@@ -89,6 +94,8 @@ model TenantUser {
   studentAdmitCards AdmitCard[]
   gymAttendance     GymAttendance[]
   orders            Order[]
+  sessions          TenantSession[]
+  profile           TenantUserProfile?
 
   @@unique([tenant_id, email])
   @@index([tenant_id])
@@ -206,4 +213,110 @@ model Order {
 
   storeProfile StoreProfile @relation(fields: [store_profile_id], references: [id], onDelete: Cascade)
   buyer        TenantUser   @relation(fields: [tenant_user_id], references: [id], onDelete: Cascade)
+}
+
+// --- TENANT AUTH & SESSIONS ---
+model TenantOtp {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenant_id  String   @db.Uuid
+  email      String
+  otp        String
+  expires_at DateTime
+  created_at DateTime @default(now())
+
+  @@index([tenant_id, email])
+}
+
+model TenantSession {
+  id             String   @id @default(uuid()) @db.Uuid
+  tenant_user_id String   @db.Uuid
+  refresh_token  String   @unique
+  expires_at     DateTime
+  created_at     DateTime @default(now())
+
+  user TenantUser @relation(fields: [tenant_user_id], references: [id], onDelete: Cascade)
+
+  @@index([tenant_user_id])
+}
+
+// --- PLATFORM SESSIONS & ROLES ---
+model PlatformSession {
+  id               String   @id @default(uuid()) @db.Uuid
+  platform_user_id String   @db.Uuid
+  refresh_token    String   @unique
+  expires_at       DateTime
+  created_at       DateTime @default(now())
+
+  platformUser PlatformUser @relation(fields: [platform_user_id], references: [id], onDelete: Cascade)
+
+  @@index([platform_user_id])
+}
+
+model TenantRole {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenant_id   String   @db.Uuid
+  name        String
+  permissions Json
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  tenant PlatformUser @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+
+  @@unique([tenant_id, name])
+  @@index([tenant_id])
+}
+
+// --- PERMISSIONS & USER PROFILES ---
+model TenantPermission {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenant_id   String   @db.Uuid
+  name        String
+  description String?
+  created_at  DateTime @default(now())
+
+  tenant PlatformUser @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+
+  @@unique([tenant_id, name])
+  @@index([tenant_id])
+}
+
+model TenantUserProfile {
+  id             String       @id @default(uuid()) @db.Uuid
+  tenant_user_id String       @unique @db.Uuid
+  avatar_url     String?
+  phone          String?
+  address        String?
+  metadata       Json?
+  created_at     DateTime     @default(now())
+  updated_at     DateTime     @updatedAt
+
+  user TenantUser @relation(fields: [tenant_user_id], references: [id], onDelete: Cascade)
+
+  @@index([tenant_user_id])
+}
+
+// --- FORM CONFIGS & WEBSITES ---
+model TenantFormConfig {
+  id              String   @id @default(uuid()) @db.Uuid
+  tenant_id       String   @unique @db.Uuid
+  login_fields    Json
+  register_fields Json
+  is_customized   Boolean  @default(false)
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  tenant PlatformUser @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+}
+
+model TenantWebsite {
+  id            String   @id @default(uuid()) @db.Uuid
+  tenant_id     String   @unique @db.Uuid
+  domain        String?  @unique
+  theme_config  Json
+  pages_content Json
+  is_published  Boolean  @default(false)
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  tenant PlatformUser @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
 }
