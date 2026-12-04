@@ -22,20 +22,30 @@ enum SubscriptionStatus {
   EXPIRED
 }
 
+model User {
+  id            String   @id @default(uuid()) @db.Uuid
+  email         String   @unique
+  password_hash String
+  is_verified   Boolean  @default(false)
+  is_active     Boolean  @default(true)
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  businesses PlatformUser[]
+  sessions   PlatformSession[]
+}
+
 model PlatformUser {
   id            String               @id @default(uuid()) @db.Uuid
-  email         String               @unique
   business_name String
   slug          String               @unique
+  user_id       String               @db.Uuid
+  user          User                 @relation(fields: [user_id], references: [id], onDelete: Cascade)
   business_type VerticalType
-  password_hash String
-  is_verified   Boolean              @default(false)
-  is_active     Boolean              @default(true)
   created_at    DateTime             @default(now())
   updated_at    DateTime             @updatedAt
   Subscription  Subscription?
   TenantUser    TenantUser[]
-  sessions      PlatformSession[]
   roles         TenantRole[]
   permissions   TenantPermission[]
   formConfig    TenantFormConfig?
@@ -49,6 +59,7 @@ model PlatformUser {
   gymProfile    GymProfile?
   storeProfile  StoreProfile?
 
+  @@index([user_id])
   @@index([slug])
 }
 
@@ -99,7 +110,7 @@ model TenantUser {
 
   @@unique([tenant_id, email])
   @@index([tenant_id])
-  }
+}
 
 model SchoolTenantData {
   id             String       @id @default(uuid()) @db.Uuid
@@ -241,15 +252,15 @@ model TenantSession {
 
 // --- PLATFORM SESSIONS & ROLES ---
 model PlatformSession {
-  id               String   @id @default(uuid()) @db.Uuid
-  platform_user_id String   @db.Uuid
-  refresh_token    String   @unique
-  expires_at       DateTime
-  created_at       DateTime @default(now())
+  id            String   @id @default(uuid()) @db.Uuid
+  user_id       String   @db.Uuid
+  refresh_token String   @unique
+  expires_at    DateTime
+  created_at    DateTime @default(now())
 
-  platformUser PlatformUser @relation(fields: [platform_user_id], references: [id], onDelete: Cascade)
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
-  @@index([platform_user_id])
+  @@index([user_id])
 }
 
 model TenantRole {
@@ -281,14 +292,14 @@ model TenantPermission {
 }
 
 model TenantUserProfile {
-  id             String       @id @default(uuid()) @db.Uuid
-  tenant_user_id String       @unique @db.Uuid
+  id             String   @id @default(uuid()) @db.Uuid
+  tenant_user_id String   @unique @db.Uuid
   avatar_url     String?
   phone          String?
   address        String?
   metadata       Json?
-  created_at     DateTime     @default(now())
-  updated_at     DateTime     @updatedAt
+  created_at     DateTime @default(now())
+  updated_at     DateTime @updatedAt
 
   user TenantUser @relation(fields: [tenant_user_id], references: [id], onDelete: Cascade)
 

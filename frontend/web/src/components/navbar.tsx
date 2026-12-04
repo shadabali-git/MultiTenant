@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Globe, Menu, X, LogIn, UserPlus, LogOut, User } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace-context";
 import type { VerticalId } from "@/lib/data";
-import { usePlatformAuthStore } from "@/stores/platform-auth";
+// import { usePlatformAuthStore } from "@/stores/platform-auth";
 import Link from "next/link";
 
 const verticalLinks: { label: string; id: VerticalId }[] = [
@@ -17,8 +17,8 @@ export function Navbar() {
   const { setVertical, openOnboarding } = useWorkspace();
   const [menu, setMenu] = useState(false);
 
-  const user = usePlatformAuthStore((s) => s.user);
-  const logout = usePlatformAuthStore((s) => s.logout);
+  // const user = usePlatformAuthStore((s) => s.user);
+  // const logout = usePlatformAuthStore((s) => s.logout);
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && setMenu(false);
@@ -45,12 +45,16 @@ export function Navbar() {
           <a href="#pricing" className={link}>Pricing</a>
         </div>
 
+        <Link href="/register" onClick={() => setMenu(false)} className="flex items-center justify-center gap-1.5 rounded-full bg-white py-2.5 text-sm font-semibold text-black">
+          <UserPlus size={15} />Register
+        </Link>
+
         <div className="hidden items-center gap-2 md:flex">
           <button onClick={() => openOnboarding()} className="flex items-center gap-1.5 rounded-full border border-white/10 px-3.5 py-1.5 text-sm text-white/80 hover:bg-white/5">
             <Globe size={14} />Preview subdomain
           </button>
 
-          {user ? (
+          {/* {user ? (
             <div className="flex items-center gap-3 pl-2">
               <div className="flex items-center gap-1.5 text-xs text-zinc-300 bg-white/5 border border-white/10 px-3 py-1.5 rounded-full">
                 <User size={13} className="text-indigo-400" />
@@ -74,7 +78,7 @@ export function Navbar() {
                 <UserPlus size={14} />Register
               </Link>
             </div>
-          )}
+          )} */}
         </div>
 
         <button className="grid size-9 place-items-center rounded-full border border-white/10 md:hidden text-white" aria-label={menu ? "Close menu" : "Open menu"} aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
@@ -97,7 +101,7 @@ export function Navbar() {
             </div>
             <div className="mt-3 grid gap-2 border-t border-white/10 pt-3">
               <button onClick={() => { setMenu(false); openOnboarding(); }} className="rounded-full border border-white/10 py-2.5 text-sm">Preview subdomain</button>
-              {user ? (
+              {/* {user ? (
                 <div className="space-y-2">
                   <div className="text-center text-xs text-zinc-400 py-1">Logged in as <span className="text-white font-medium">{user.business_name}</span></div>
                   <button onClick={() => { logout(); setMenu(false); }} className="w-full flex items-center justify-center gap-2 rounded-full bg-red-500/10 border border-red-500/20 py-2.5 text-sm font-semibold text-red-400">
@@ -113,7 +117,9 @@ export function Navbar() {
                     <UserPlus size={15} />Register
                   </Link>
                 </div>
-              )}
+              )} */}
+
+
             </div>
           </motion.div>
         )}

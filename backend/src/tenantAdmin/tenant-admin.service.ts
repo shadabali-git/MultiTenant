@@ -26,7 +26,6 @@ export class TenantAdminService {
     return {
       user: {
         id: user.id,
-        email: user.email,
         business_name: user.business_name,
         slug: user.slug,
         vertical: user.business_type,
@@ -76,9 +75,58 @@ export class TenantAdminService {
         plan_name: dto.plan_name,
         price_paid: dto.price_paid,
         billing_cycle: dto.billing_cycle,
+        status: 'ACTIVE',
       },
     });
 
     return { message: 'Tenant subscription updated successfully', subscription: updated };
+  }
+
+  async getSubscription(platformUserId: string) {
+    const subscription = await this.prisma.subscription.findUnique({
+      where: { platform_user_id: platformUserId },
+    });
+
+    if (!subscription) {
+      throw new NotFoundException('Subscription not found');
+    }
+
+    return subscription;
+  }
+
+  async cancelSubscription(platformUserId: string) {
+    const subscription = await this.prisma.subscription.findUnique({
+      where: { platform_user_id: platformUserId },
+    });
+
+    if (!subscription) {
+      throw new NotFoundException('Subscription not found');
+    }
+
+    const updated = await this.prisma.subscription.update({
+      where: { platform_user_id: platformUserId },
+      data: { status: 'CANCELED' },
+    });
+
+    return { message: 'Subscription canceled successfully', subscription: updated };
+  }
+
+  async checkFeature(platformUserId: string, featureKey: string) {
+    const subscription = await this.prisma.subscription.findUnique({
+      where: { platform_user_id: platformUserId },
+    });
+
+    if (!subscription) {
+      throw new NotFoundException('Subscription not found');
+    }
+
+    const features = (subscription.features as Record<string, any>) || {};
+    const isEnabled = !!features[featureKey];
+
+    return {
+      feature: featureKey,
+      is_enabled: isEnabled,
+      subscription_status: subscription.status,
+    };
   }
 }

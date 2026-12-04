@@ -2,13 +2,12 @@ import { PrismaService } from 'src/prisma/prisma.service';
 import * as bcrypt from 'bcrypt';
 import { RegisterPlatformDto } from './dto/register-platform.dto';
 import { LoginDto } from './dto/login.dto';
-import { RegisterTenantUserDto } from './dto/register-tenant-user.dto';
-import { LoginTenantUserDto } from './dto/login-tenant-user.dto';
 import { generateOtp } from './utils/otp.util';
 import { RedisService } from 'src/redis/redis.service';
 import { EmailService } from 'src/email/email.service';
-import { UnauthorizedException, NotFoundException, Injectable } from '@nestjs/common';
+import { UnauthorizedException, NotFoundException, Injectable ,ConflictException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import * as crypto from 'crypto';
 
 const SALT_ROUNDS = 12;
 
@@ -19,7 +18,7 @@ export class AuthService {
         private readonly redisService: RedisService,
         private readonly emailService: EmailService,
         private readonly jwtService: JwtService,
-    ) {}
+    ) { }
 
     // ==========================================
     // 1. PLATFORM USER (BUSINESS OWNER) AUTH
@@ -29,13 +28,37 @@ export class AuthService {
         const passwordHash = await bcrypt.hash(dto.password, SALT_ROUNDS);
 
         try {
-            const user = await this.prisma.platformUser.create({
+
+            const existingUser = await this.prisma.user.findFirst({
+                where: {
+                    email: dto.email.toLowerCase().trim()
+                }
+            });
+
+            if (existingUser) {
+                return {
+                    message: "User with this email already exists Second workspace will be created for the same user.",
+                    user: existingUser,
+                    slug: dto.slug,
+                    business_name: dto.business_name,
+                    business_type: dto.business_type,
+                    secondworkspace: true
+                };
+            }
+
+            const user = await this.prisma.user.create({
                 data: {
                     email: dto.email.toLowerCase().trim(),
+                    password_hash: passwordHash,
+                },
+            });
+
+            const workspace = await this.prisma.platformUser.create({
+                data: {
                     business_name: dto.business_name,
                     slug: dto.slug.toLowerCase().trim(),
                     business_type: dto.business_type,
-                    password_hash: passwordHash,
+                    user_id: user.id,
                 },
             });
 
@@ -54,7 +77,7 @@ export class AuthService {
 
             await this.prisma.subscription.create({
                 data: {
-                    platform_user_id: user.id,
+                    platform_user_id: workspace.id,
                     plan_name: dto.plan_name || `${dto.business_type}_TRIAL`,
                     status: 'TRIALING',
                     price_paid: dto.price_paid || 0,
@@ -90,7 +113,7 @@ export class AuthService {
             throw new UnauthorizedException("Invalid OTP");
         }
 
-        await this.prisma.platformUser.update({
+        await this.prisma.user.update({
             where: { id: userId },
             data: { is_verified: true },
         });
@@ -99,9 +122,8 @@ export class AuthService {
     }
 
     async loginPlatform(dto: LoginDto) {
-        const user = await this.prisma.platformUser.findUnique({
-            where: { email: dto.email.toLowerCase().trim() },
-            include: { Subscription: true },
+        const user = await this.prisma.user.findFirst({
+            where: { email: dto.email.toLowerCase().trim() }
         });
 
         if (!user) {
@@ -119,22 +141,60 @@ export class AuthService {
             throw new UnauthorizedException("Invalid credentials");
         }
 
+        const workshops = await this.prisma.platformUser.findMany({
+            where: { user_id: user.id },
+            include: { Subscription: true },
+        });
+
+        if (!workshops || workshops.length === 0) {
+            throw new UnauthorizedException("No workspace found for this user");
+        }
+
+        if (workshops.length > 1) {
+            // 1. In loginPlatform when workshops.length > 1:
+            const selectionToken = this.jwtService.sign(
+                {
+                    sub: user.id,
+                    email: user.email,
+                    purpose: 'WORKSPACE_SELECT',
+                },
+                { expiresIn: '5m' },
+            );
+
+            return {
+                message: 'Multiple workspaces found. Please select one to login.',
+                requiresWorkspaceSelection: true,
+                selection_token: selectionToken,
+                workspaces: workshops.map((ws) => ({
+                    id: ws.id,
+                    business_name: ws.business_name,
+                    slug: ws.slug,
+                    business_type: ws.business_type,
+                    subscription: ws.Subscription,
+                })),
+            };
+
+        }
+
+        const workspace = workshops[0];
+
         const payload = {
             sub: user.id,
+            workspaceId: workspace.id,
             email: user.email,
-            slug: user.slug,
+            slug: workspace.slug,
             role: 'PLATFORM_ADMIN',
-            vertical: user.business_type,
+            vertical: workspace.business_type,
         };
 
         const accessToken = this.jwtService.sign(payload);
-        const refreshToken = require('crypto').randomBytes(40).toString('hex');
+        const refreshToken = crypto.randomBytes(40).toString('hex');
         const expiresAt = new Date();
         expiresAt.setDate(expiresAt.getDate() + 7);
 
         await this.prisma.platformSession.create({
             data: {
-                platform_user_id: user.id,
+                user_id: user.id,
                 refresh_token: refreshToken,
                 expires_at: expiresAt,
             },
@@ -147,104 +207,212 @@ export class AuthService {
             user: {
                 id: user.id,
                 email: user.email,
-                business_name: user.business_name,
-                slug: user.slug,
-                vertical: user.business_type,
-                subscription: user.Subscription,
+                workspace_id: workspace.id,
+                business_name: workspace.business_name,
+                slug: workspace.slug,
+                vertical: workspace.business_type,
+                subscription: workspace.Subscription,
             },
         };
     }
 
-    // ==========================================
-    // 2. TENANT END-USER (STUDENT, MEMBER, BUYER) AUTH
-    // ==========================================
-
-    async registerTenantUser(dto: RegisterTenantUserDto) {
-        // 1. Resolve Tenant by slug
-        const tenant = await this.prisma.platformUser.findUnique({
-            where: { slug: dto.tenant_slug.toLowerCase().trim() },
+    async forgotPassword(email: string) {
+        const user = await this.prisma.user.findFirst({
+            where: { email: email.toLowerCase().trim() },
         });
 
-        if (!tenant) {
-            throw new NotFoundException(`Tenant with slug '${dto.tenant_slug}' not found.`);
+        if (!user) {
+            throw new NotFoundException("Platform user with this email not found");
         }
 
-        const passwordHash = await bcrypt.hash(dto.password, SALT_ROUNDS);
+        const otp = generateOtp();
+        await this.redisService.set(`forgot:${user.email}`, otp, 300);
+        await this.emailService.sendOtp(user.email, otp);
 
-        try {
-            const tenantUser = await this.prisma.tenantUser.create({
-                data: {
-                    tenant_id: tenant.id,
-                    email: dto.email.toLowerCase().trim(),
-                    password_hash: passwordHash,
-                    full_name: dto.full_name,
-                    role: dto.role,
-                    email_verified: true, // Auto-verify or implement tenant OTP if desired
-                },
-            });
-
-            return {
-                message: `Successfully registered under tenant '${tenant.business_name}'.`,
-                userId: tenantUser.id,
-                tenant_slug: tenant.slug,
-            };
-        } catch (error) {
-            // if (error?.code === 'P2002') {
-            //     throw new ConflictException("Email already registered under this tenant.");
-            // }
-            throw error;
-        }
+        return { message: "Password reset OTP sent to email" };
     }
 
-    async loginTenantUser(dto: LoginTenantUserDto) {
-        // 1. Resolve Tenant by slug
-        const tenant = await this.prisma.platformUser.findUnique({
-            where: { slug: dto.tenant_slug.toLowerCase().trim() },
-        });
+    async resetPassword(dto: { email: string; otp: string; newPassword: string }) {
+        const email = dto.email.toLowerCase().trim();
+        const key = `forgot:${email}`;
+        const storedOtp = await this.redisService.get(key);
 
-        if (!tenant) {
-            throw new NotFoundException(`Tenant with slug '${dto.tenant_slug}' not found.`);
+        if (!storedOtp) {
+            throw new UnauthorizedException("OTP expired or invalid");
+        }
+        if (storedOtp !== dto.otp) {
+            throw new UnauthorizedException("Invalid OTP");
         }
 
-        // 2. Find TenantUser by tenant_id & email
-        const tenantUser = await this.prisma.tenantUser.findUnique({
+        const user = await this.prisma.user.findFirst({
+            where: { email },
+        });
+
+        if (!user) {
+            throw new NotFoundException("User not found");
+        }
+
+        const passwordHash = await bcrypt.hash(dto.newPassword, SALT_ROUNDS);
+
+        await this.prisma.user.update({
+            where: { id: user.id },
+            data: { password_hash: passwordHash },
+        });
+
+        await this.redisService.del(key);
+
+        return { message: "Password reset successfully" };
+    }
+
+    // 2. New method to complete login after workspace selection:
+    async selectWorkspace(dto: { selectionToken: string; workspaceId: string }) {
+        let decoded: { sub: string; email: string; purpose?: string };
+        try {
+            decoded = this.jwtService.verify(dto.selectionToken);
+        } catch {
+            throw new UnauthorizedException('Workspace selection token expired or invalid');
+        }
+
+        if (decoded.purpose !== 'WORKSPACE_SELECT') {
+            throw new UnauthorizedException('Invalid token purpose');
+        }
+
+        const user = await this.prisma.user.findUnique({
+            where: { id: decoded.sub },
+        });
+
+        if (!user || !user.is_verified || !user.is_active) {
+            throw new UnauthorizedException('Account unavailable');
+        }
+
+        const workspace = await this.prisma.platformUser.findFirst({
             where: {
-                tenant_id_email: {
-                    tenant_id: tenant.id,
-                    email: dto.email.toLowerCase().trim(),
-                },
+                id: dto.workspaceId,
+                user_id: user.id,
             },
+            include: { Subscription: true },
         });
 
-        if (!tenantUser || !tenantUser.is_active) {
-            throw new UnauthorizedException("Invalid credentials or user inactive in this tenant.");
-        }
-
-        const isPasswordValid = await bcrypt.compare(dto.password, tenantUser.password_hash);
-        if (!isPasswordValid) {
-            throw new UnauthorizedException("Invalid credentials");
+        if (!workspace) {
+            throw new UnauthorizedException('Workspace not found for this user');
         }
 
         const payload = {
-            sub: tenantUser.id,
-            tenant_id: tenant.id,
-            tenant_slug: tenant.slug,
-            email: tenantUser.email,
-            role: tenantUser.role,
+            sub: user.id,
+            workspaceId: workspace.id,
+            email: user.email,
+            slug: workspace.slug,
+            role: 'PLATFORM_ADMIN',
+            vertical: workspace.business_type,
         };
 
         const accessToken = this.jwtService.sign(payload);
+        const refreshToken = crypto.randomBytes(40).toString('hex');
+        const expiresAt = new Date();
+        expiresAt.setDate(expiresAt.getDate() + 7);
+
+        await this.prisma.platformSession.create({
+            data: {
+                user_id: user.id,
+                refresh_token: refreshToken,
+                expires_at: expiresAt,
+            },
+        });
 
         return {
-            message: `Login successful for tenant '${tenant.business_name}'`,
+            message: 'Login successful',
             access_token: accessToken,
+            refresh_token: refreshToken,
             user: {
-                id: tenantUser.id,
-                email: tenantUser.email,
-                full_name: tenantUser.full_name,
-                role: tenantUser.role,
-                tenant_slug: tenant.slug,
+                id: user.id,
+                email: user.email,
+                workspace_id: workspace.id,
+                business_name: workspace.business_name,
+                slug: workspace.slug,
+                vertical: workspace.business_type,
+                subscription: workspace.Subscription,
             },
         };
     }
+
+    async createAdditionalWorkspace(dto: {
+        email: string;
+        password: string;
+        business_name: string;
+        slug: string;
+        business_type: 'SCHOOL' | 'GYM' | 'ECOMMERCE';
+        plan_name?: string;
+        price_paid?: number;
+    }) {
+        const normalizedEmail = dto.email.toLowerCase().trim();
+        const normalizedSlug = dto.slug.toLowerCase().trim();
+
+        const user = await this.prisma.user.findUnique({
+            where: { email: normalizedEmail },
+        });
+
+        if (!user) {
+            throw new NotFoundException('User not found');
+        }
+
+        const isPasswordValid = await bcrypt.compare(dto.password, user.password_hash);
+        if (!isPasswordValid) {
+            throw new UnauthorizedException('Invalid credentials');
+        }
+
+        const slugTaken = await this.prisma.platformUser.findUnique({
+            where: { slug: normalizedSlug },
+        });
+        if (slugTaken) {
+            throw new ConflictException('Business slug is already taken');
+        }
+
+        let defaultFeatures = {};
+        if (dto.business_type === 'SCHOOL') {
+            defaultFeatures = { has_static_site: true, has_erp: false, can_issue_admit_cards: false };
+        } else if (dto.business_type === 'GYM') {
+            defaultFeatures = { has_static_site: true, has_attendance: true };
+        } else if (dto.business_type === 'ECOMMERCE') {
+            defaultFeatures = { has_storefront: true, max_products: 50 };
+        }
+
+        const endDate = new Date();
+        endDate.setDate(endDate.getDate() + 14);
+
+        const workspace = await this.prisma.$transaction(async (tx) => {
+            const createdWorkspace = await tx.platformUser.create({
+                data: {
+                    business_name: dto.business_name,
+                    slug: normalizedSlug,
+                    business_type: dto.business_type,
+                    user_id: user.id,
+                },
+            });
+
+            await tx.subscription.create({
+                data: {
+                    platform_user_id: createdWorkspace.id,
+                    plan_name: dto.plan_name || `${dto.business_type}_TRIAL`,
+                    status: 'TRIALING',
+                    price_paid: dto.price_paid || 0,
+                    billing_cycle: 'MONTHLY',
+                    features: defaultFeatures,
+                    end_date: endDate,
+                },
+            });
+
+            return createdWorkspace;
+        });
+
+        return {
+            message: 'Additional workspace created successfully.',
+            workspace: {
+                id: workspace.id,
+                business_name: workspace.business_name,
+                slug: workspace.slug,
+                business_type: workspace.business_type,
+            },
+        };
+    }
+
 }
