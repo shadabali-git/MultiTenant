@@ -6,10 +6,17 @@ export class RedisService implements OnModuleInit {
     private redis: Redis;
 
     onModuleInit() {
-        this.redis = new Redis({
-            host: process.env.REDIS_HOST,
-            port: Number(process.env.REDIS_PORT),
-        });
+        const redisUrl = process.env.REDIS_URL;
+
+        this.redis = redisUrl
+            ? new Redis(redisUrl, {
+                tls: redisUrl.startsWith('rediss://') ? {} : undefined,
+                maxRetriesPerRequest: null, // helpful if using BullMQ
+            })
+            : new Redis({
+                host: process.env.REDIS_HOST || '127.0.0.1',
+                port: Number(process.env.REDIS_PORT) || 6379,
+            });
         this.redis.on('connect', () => {
             console.log('Redis connected');
         });
