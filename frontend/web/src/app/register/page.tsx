@@ -42,14 +42,15 @@ export default function RegisterPage() {
     const [creatingSecondWorkspace, setCreatingSecondWorkspace] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [statusMessage, setStatusMessage] = useState<string | null>(null);
+    // Holds the pending registration payload when secondworkspace: true is returned
+    const [pendingWorkspacePayload, setPendingWorkspacePayload] =
+        useState<RegisterPayload | null>(null);
 
     if (!_hasHydrated || (accessToken && user) || selectionToken) {
         return null;
     }
 
-    // Holds the pending registration payload when secondworkspace: true is returned
-    const [pendingWorkspacePayload, setPendingWorkspacePayload] =
-        useState<RegisterPayload | null>(null);
+
 
     const handleBusinessNameChange = (value: string) => {
         setBusinessName(value);

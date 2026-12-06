@@ -5,7 +5,7 @@ import { LoginDto } from './dto/login.dto';
 import { generateOtp } from './utils/otp.util';
 import { RedisService } from 'src/redis/redis.service';
 import { EmailService } from 'src/email/email.service';
-import { UnauthorizedException, NotFoundException, Injectable ,ConflictException } from '@nestjs/common';
+import { UnauthorizedException, NotFoundException, Injectable, ConflictException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as crypto from 'crypto';
 
@@ -34,8 +34,9 @@ export class AuthService {
                     email: dto.email.toLowerCase().trim()
                 }
             });
+            const isVerified = existingUser?.is_verified || false;
 
-            if (existingUser) {
+            if (existingUser && isVerified) {
                 return {
                     message: "User with this email already exists Second workspace will be created for the same user.",
                     user: existingUser,
@@ -43,6 +44,17 @@ export class AuthService {
                     business_name: dto.business_name,
                     business_type: dto.business_type,
                     secondworkspace: true
+                };
+            }
+            if (existingUser && !isVerified) {
+
+                const otp = generateOtp();
+                await this.redisService.set(`verify:${existingUser.id}`, otp, 300);
+                await this.emailService.sendOtp(existingUser.email, otp);
+
+                return {
+                    message: "Business owner registered successfully. OTP sent to email for verification.",
+                    userId: existingUser.id,
                 };
             }
 

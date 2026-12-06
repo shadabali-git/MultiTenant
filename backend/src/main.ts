@@ -1,5 +1,6 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
+import {Logger} from '@nestjs/common';
 import 'dotenv/config';
 
 async function bootstrap() {
@@ -17,6 +18,8 @@ async function bootstrap() {
   });
 
   const port = Number(process.env.PORT) || 3000;
-  await app.listen(port, '0.0.0.0');
+
+  await app.listen(port,'0.0.0.0');
+  Logger.log(`Server is running on http://localhost:${port}`);
 }
 bootstrap();
