@@ -25,13 +25,23 @@ export class AuthService {
     // ==========================================
 
     async registerPlatform(dto: RegisterPlatformDto) {
+        const normalizedEmail = dto.email.toLowerCase().trim();
+        const normalizedSlug = dto.slug.toLowerCase().trim();
+
+        // Check if slug is already taken by an existing platform user
+        const slugTaken = await this.prisma.platformUser.findUnique({
+            where: { slug: normalizedSlug },
+        });
+        if (slugTaken) {
+            throw new ConflictException("Business slug is already taken");
+        }
+
         const passwordHash = await bcrypt.hash(dto.password, SALT_ROUNDS);
 
         try {
-
             const existingUser = await this.prisma.user.findFirst({
                 where: {
-                    email: dto.email.toLowerCase().trim()
+                    email: normalizedEmail
                 }
             });
             const isVerified = existingUser?.is_verified || false;
@@ -46,61 +56,33 @@ export class AuthService {
                     secondworkspace: true
                 };
             }
-            if (existingUser && !isVerified) {
 
-                const otp = generateOtp();
-                await this.redisService.set(`verify:${existingUser.id}`, otp, 300);
-                await this.emailService.sendOtp(existingUser.email, otp);
-
-                return {
-                    message: "Business owner registered successfully. OTP sent to email for verification.",
-                    userId: existingUser.id,
-                };
+            let user = existingUser;
+            if (!user) {
+                user = await this.prisma.user.create({
+                    data: {
+                        email: normalizedEmail,
+                        password_hash: passwordHash,
+                    },
+                });
+            } else {
+                await this.prisma.user.update({
+                    where: { id: user.id },
+                    data: { password_hash: passwordHash },
+                });
             }
-
-            const user = await this.prisma.user.create({
-                data: {
-                    email: dto.email.toLowerCase().trim(),
-                    password_hash: passwordHash,
-                },
-            });
-
-            const workspace = await this.prisma.platformUser.create({
-                data: {
-                    business_name: dto.business_name,
-                    slug: dto.slug.toLowerCase().trim(),
-                    business_type: dto.business_type,
-                    user_id: user.id,
-                },
-            });
-
-            // Create default subscription & feature flags
-            let defaultFeatures = {};
-            if (dto.business_type === 'SCHOOL') {
-                defaultFeatures = { has_static_site: true, has_erp: false, can_issue_admit_cards: false };
-            } else if (dto.business_type === 'GYM') {
-                defaultFeatures = { has_static_site: true, has_attendance: true };
-            } else if (dto.business_type === 'ECOMMERCE') {
-                defaultFeatures = { has_storefront: true, max_products: 50 };
-            }
-
-            const endDate = new Date();
-            endDate.setDate(endDate.getDate() + 14); // 14-day trial
-
-            await this.prisma.subscription.create({
-                data: {
-                    platform_user_id: workspace.id,
-                    plan_name: dto.plan_name || `${dto.business_type}_TRIAL`,
-                    status: 'TRIALING',
-                    price_paid: dto.price_paid || 0,
-                    billing_cycle: 'MONTHLY',
-                    features: defaultFeatures,
-                    end_date: endDate,
-                },
-            });
 
             const otp = generateOtp();
-            await this.redisService.set(`verify:${user.id}`, otp, 300);
+            const pendingData = {
+                otp,
+                business_name: dto.business_name,
+                slug: normalizedSlug,
+                business_type: dto.business_type,
+                plan_name: dto.plan_name,
+                price_paid: dto.price_paid,
+            };
+
+            await this.redisService.set(`verify:${user.id}`, JSON.stringify(pendingData), 300);
             await this.emailService.sendOtp(user.email, otp);
 
             return {
@@ -108,29 +90,101 @@ export class AuthService {
                 userId: user.id,
             };
         } catch (error) {
-            // if (error? === 'P2002') {
-            //     throw new ConflictException("Email or Business Slug already exists.");
-            // }
             throw error;
         }
     }
 
     async verifyEmail({ userId, otp }: { userId: string; otp: string }) {
         const key = `verify:${userId}`;
-        const storedOtp = await this.redisService.get(key);
-        if (!storedOtp) {
+        const rawData = await this.redisService.get(key);
+        if (!rawData) {
             throw new UnauthorizedException("OTP expired or invalid");
         }
-        if (storedOtp !== otp) {
+
+        let pendingData: {
+            otp: string;
+            business_name: string;
+            slug: string;
+            business_type: any;
+            plan_name?: string;
+            price_paid?: number;
+        };
+        try {
+            pendingData = JSON.parse(rawData);
+        } catch {
+            throw new UnauthorizedException("OTP expired or invalid");
+        }
+
+        if (pendingData.otp !== otp) {
             throw new UnauthorizedException("Invalid OTP");
         }
 
-        await this.prisma.user.update({
-            where: { id: userId },
-            data: { is_verified: true },
+        const slugTaken = await this.prisma.platformUser.findUnique({
+            where: { slug: pendingData.slug },
         });
+        if (slugTaken) {
+            throw new ConflictException("Business slug is already taken");
+        }
+
+        const user = await this.prisma.user.findUnique({
+            where: { id: userId },
+        });
+        if (!user) {
+            throw new NotFoundException("User not found");
+        }
+
+        const workspace = await this.prisma.$transaction(async (tx) => {
+            await tx.user.update({
+                where: { id: userId },
+                data: { is_verified: true },
+            });
+
+            const createdWorkspace = await tx.platformUser.create({
+                data: {
+                    business_name: pendingData.business_name,
+                    slug: pendingData.slug,
+                    business_type: pendingData.business_type,
+                    user_id: user.id,
+                },
+            });
+
+            let defaultFeatures = {};
+            if (pendingData.business_type === 'SCHOOL') {
+                defaultFeatures = { has_static_site: true, has_erp: false, can_issue_admit_cards: false };
+            } else if (pendingData.business_type === 'GYM') {
+                defaultFeatures = { has_static_site: true, has_attendance: true };
+            } else if (pendingData.business_type === 'ECOMMERCE') {
+                defaultFeatures = { has_storefront: true, max_products: 50 };
+            }
+
+            const endDate = new Date();
+            endDate.setDate(endDate.getDate() + 14); // 14-day trial
+
+            await tx.subscription.create({
+                data: {
+                    platform_user_id: createdWorkspace.id,
+                    plan_name: pendingData.plan_name || `${pendingData.business_type}_TRIAL`,
+                    status: 'TRIALING',
+                    price_paid: pendingData.price_paid || 0,
+                    billing_cycle: 'MONTHLY',
+                    features: defaultFeatures,
+                    end_date: endDate,
+                },
+            });
+
+            return createdWorkspace;
+        });
+
         await this.redisService.del(key);
-        return { message: "Email verified successfully" };
+        return {
+            message: "Email verified successfully and workspace created",
+            workspace: {
+                id: workspace.id,
+                business_name: workspace.business_name,
+                slug: workspace.slug,
+                business_type: workspace.business_type,
+            }
+        };
     }
 
     async loginPlatform(dto: LoginDto) {

@@ -1,0 +1,5 @@
+@import "tailwindcss";
+
+body { background: #f6f3ec; color: #14201a; font-family: var(--font-body), system-ui, sans-serif; }
+.font-display { font-family: var(--font-display), Georgia, serif; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

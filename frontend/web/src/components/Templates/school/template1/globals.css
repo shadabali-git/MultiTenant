@@ -1,0 +1,7 @@
+@import "tailwindcss";
+
+html { scroll-behavior: smooth; }
+body { background: #fff; color: #0f172a; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}

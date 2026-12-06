@@ -31,16 +31,17 @@ export function Navbar() {
   return (
     <header className="fixed inset-x-0 top-3 z-50 px-3">
       <nav aria-label="Main" className="mx-auto flex max-w-5xl items-center justify-between rounded-full border border-white/10 bg-ink-900/60 py-2 pl-5 pr-2 backdrop-blur-md">
-        <a href="#top" className="flex items-center gap-2 font-semibold tracking-tight text-white">
+        <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight text-white">
           <span className="grid size-6 place-items-center rounded-md bg-white text-[13px] font-bold text-black">A</span>Atlas
-        </a>
+        </Link>
         <div className="hidden items-center md:flex">
           {verticalLinks.map((l) => (
-            <a key={l.id} href="#verticals" onClick={() => setVertical(l.id)} className={link}>
+            <Link key={l.id} href="/template" className={link}>
               {l.label}
-            </a>
+            </Link>
           ))}
           <span className="mx-2 h-4 w-px bg-white/10" />
+
           <a href="#architecture" className={link}>Architecture</a>
           <a href="#pricing" className={link}>Pricing</a>
         </div>
