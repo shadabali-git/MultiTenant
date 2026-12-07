@@ -50,6 +50,7 @@ model PlatformUser {
   permissions   TenantPermission[]
   formConfig    TenantFormConfig?
   website       TenantWebsite?
+  media         TenantMedia[]
   // Vertical-specific relations can be linked here
   schoolData    SchoolTenantData?
   gymData       GymTenantData?
@@ -330,4 +331,18 @@ model TenantWebsite {
   updated_at    DateTime @updatedAt
 
   tenant PlatformUser @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+}
+
+model TenantMedia {
+  id               String       @id @default(uuid()) @db.Uuid
+  platform_user_id String       @db.Uuid
+  file_name        String
+  file_url         String
+  file_type        String
+  file_size        Int
+  created_at       DateTime     @default(now())
+
+  platformUser PlatformUser @relation(fields: [platform_user_id], references: [id], onDelete: Cascade)
+
+  @@index([platform_user_id])
 }

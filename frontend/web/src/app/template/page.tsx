@@ -28,10 +28,10 @@ interface TemplateItem {
 
 const verticalLinks: { label: string; id: string }[] = [
     { label: 'Gyms', id: 'gym1' },
-    { label: 'Gyms 2', id: 'gym2' },
-    { label: 'Schools', id: 'school1' },
-    { label: 'Schools 2', id: 'school2' },
-    { label: 'Ecommerce', id: 'ecommerce' },
+    { label: 'Gyms', id: 'gym2' },
+    { label: 'School', id: 'school1' },
+    { label: 'Schools', id: 'school2' },
+    { label: 'Ecommerce', id: 'ecommerce1' },
 ];
 
 const TEMPLATES_DATA: Record<string, Omit<TemplateItem, 'id' | 'label'>> = {
@@ -71,7 +71,7 @@ const TEMPLATES_DATA: Record<string, Omit<TemplateItem, 'id' | 'label'>> = {
         accentColor: '#818CF8',
         highlights: ['Admit Card Portal', 'Notice Board', 'Department Showcase'],
     },
-    ecommerce: {
+    ecommerce1: {
         category: 'Ecommerce',
         title: 'Veloce Branded Storefront',
         subtitle: 'Conversion-focused dark luxury storefront with lookbook grids, quick-buy drawers, and checkout.',

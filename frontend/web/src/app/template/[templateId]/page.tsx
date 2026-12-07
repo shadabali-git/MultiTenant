@@ -6,6 +6,7 @@ export const TEMPLATE_REGISTRY: Record<string, ComponentType> = {
     school1: dynamic(() => import('@/components/Templates/school/template1/main')),
     gym2: dynamic(() => import('@/components/Templates/gym/template2/main')),
     school2: dynamic(() => import('@/components/Templates/school/template2/main')),
+    ecommerce1: dynamic(() => import('@/components/Templates/ecommerce/template1/main')),
     // Add up to 100+ templates as single lines:
     // gym2: dynamic(() => import('@/components/Templates/gym/template2/main')),
     // cafe1: dynamic(() => import('@/components/Templates/cafe/template1/main')),

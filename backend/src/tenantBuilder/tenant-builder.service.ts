@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import * as crypto from 'crypto';
 
 @Injectable()
 export class TenantBuilderService {
@@ -38,11 +39,18 @@ export class TenantBuilderService {
 
   // --- WEBSITE CONFIG ---
   async getWebsite(tenantId: string) {
-    const website = await this.prisma.tenantWebsite.findUnique({
+    let website = await this.prisma.tenantWebsite.findUnique({
       where: { tenant_id: tenantId },
     });
     if (!website) {
-      throw new NotFoundException('Website configuration not found');
+      website = await this.prisma.tenantWebsite.create({
+        data: {
+          tenant_id: tenantId,
+          theme_config: { primaryColor: '#3b82f6', font: 'Inter' },
+          pages_content: [],
+          is_published: false,
+        },
+      });
     }
     return website;
   }
@@ -66,6 +74,77 @@ export class TenantBuilderService {
         pages_content: dto.pages_content,
         is_published: dto.is_published ?? false,
       },
+    });
+  }
+
+  async updateTheme(tenantId: string, theme_config: any) {
+    await this.getWebsite(tenantId);
+    return this.prisma.tenantWebsite.update({
+      where: { tenant_id: tenantId },
+      data: { theme_config },
+    });
+  }
+
+  async createPage(tenantId: string, pageDto: { title: string; slug: string; content?: any; [key: string]: any }) {
+    const website = await this.getWebsite(tenantId);
+    const pages = Array.isArray(website.pages_content) ? [...website.pages_content] : [];
+    
+    const newPage = {
+      ...pageDto,
+      id: crypto.randomUUID(),
+      created_at: new Date().toISOString(),
+    };
+
+    pages.push(newPage);
+
+    return this.prisma.tenantWebsite.update({
+      where: { tenant_id: tenantId },
+      data: { pages_content: pages },
+    });
+  }
+
+  async updatePage(tenantId: string, pageId: string, pageDto: any) {
+    const website = await this.getWebsite(tenantId);
+    const pages = Array.isArray(website.pages_content) ? [...website.pages_content] : [];
+
+    const index = pages.findIndex((p: any) => p && (p.id === pageId || p.slug === pageId));
+    if (index === -1) {
+      throw new NotFoundException(`Page '${pageId}' not found`);
+    }
+
+    const existingPage = (typeof pages[index] === 'object' && pages[index] !== null) ? pages[index] : {};
+
+    pages[index] = {
+      ...existingPage,
+      ...pageDto,
+      updated_at: new Date().toISOString(),
+    };
+
+    return this.prisma.tenantWebsite.update({
+      where: { tenant_id: tenantId },
+      data: { pages_content: pages },
+    });
+  }
+
+  async uploadMedia(tenantId: string, file: { originalname: string; mimetype: string; size: number; buffer?: Buffer } | any) {
+    const fileUrl = file?.path || file?.url || `/uploads/${file?.originalname || 'file'}`;
+    const media = await this.prisma.tenantMedia.create({
+      data: {
+        platform_user_id: tenantId,
+        file_name: file?.originalname || 'uploaded-file',
+        file_url: fileUrl,
+        file_type: file?.mimetype || 'application/octet-stream',
+        file_size: file?.size || 0,
+      },
+    });
+    return media;
+  }
+
+  async publishWebsite(tenantId: string) {
+    await this.getWebsite(tenantId);
+    return this.prisma.tenantWebsite.update({
+      where: { tenant_id: tenantId },
+      data: { is_published: true },
     });
   }
 }
